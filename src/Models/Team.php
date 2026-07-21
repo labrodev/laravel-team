@@ -52,6 +52,17 @@ class Team extends Model
     }
 
     /**
+     * Pinned so configured subclasses (config('team.team_model'), e.g. a Billable
+     * team from an adapter package) keep resolving relations via team_id instead
+     * of a subclass-derived foreign key.
+     */
+    #[\Override]
+    public function getForeignKey(): string
+    {
+        return 'team_id';
+    }
+
+    /**
      * @return HasOne<SubscriptionPlan, $this>
      */
     public function subscriptionPlan(): HasOne
