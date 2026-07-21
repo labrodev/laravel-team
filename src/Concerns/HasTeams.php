@@ -13,6 +13,7 @@ use Labrodev\Team\Enums\TeamPermission;
 use Labrodev\Team\Enums\TeamRole;
 use Labrodev\Team\Models\Membership;
 use Labrodev\Team\Models\Team;
+use Labrodev\Team\Support\ConfiguredTeam;
 
 /**
  * Satisfies the Labrodev\Team\Contracts\TeamMember contract on the
@@ -27,7 +28,9 @@ trait HasTeams
      */
     public function memberTeams(): BelongsToMany
     {
-        return $this->belongsToMany(Team::class, 'team_members', 'user_id', 'team_id')
+        $teamModel = ConfiguredTeam::modelClass();
+
+        return $this->belongsToMany($teamModel, 'team_members', 'user_id', 'team_id')
             ->withPivot(['role'])
             ->withTimestamps();
     }
@@ -45,8 +48,10 @@ trait HasTeams
      */
     public function ownedTeams(): HasManyThrough
     {
+        $teamModel = ConfiguredTeam::modelClass();
+
         return $this->hasManyThrough(
-            Team::class,
+            $teamModel,
             Membership::class,
             'user_id',
             'id',
@@ -68,7 +73,9 @@ trait HasTeams
      */
     public function currentTeam(): BelongsTo
     {
-        return $this->belongsTo(Team::class, 'current_team_id');
+        $teamModel = ConfiguredTeam::modelClass();
+
+        return $this->belongsTo($teamModel, 'current_team_id');
     }
 
     public function switchTeam(Team $team): bool

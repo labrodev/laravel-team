@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Labrodev\Team\Contracts\PlanContract;
+use Labrodev\Team\Support\ConfiguredTeam;
 
 /**
  * Per-team snapshot of the plan entitlements at the moment the plan was
@@ -56,6 +57,8 @@ final class SubscriptionPlan extends Model
      */
     public function team(): BelongsTo
     {
-        return $this->belongsTo(Team::class);
+        $teamModel = ConfiguredTeam::modelClass();
+
+        return $this->belongsTo($teamModel);
     }
 }

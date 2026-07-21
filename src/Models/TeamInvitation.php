@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Labrodev\Team\Enums\TeamRole;
+use Labrodev\Team\Support\ConfiguredTeam;
 
 /**
  * @property int $id
@@ -33,7 +34,9 @@ final class TeamInvitation extends Model
      */
     public function team(): BelongsTo
     {
-        return $this->belongsTo(Team::class);
+        $teamModel = ConfiguredTeam::modelClass();
+
+        return $this->belongsTo($teamModel);
     }
 
     /**

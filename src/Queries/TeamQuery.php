@@ -7,6 +7,7 @@ namespace Labrodev\Team\Queries;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Labrodev\Team\Models\Team;
+use Labrodev\Team\Support\ConfiguredTeam;
 
 final class TeamQuery
 {
@@ -15,7 +16,7 @@ final class TeamQuery
      */
     public function all(): Builder
     {
-        return Team::query();
+        return ConfiguredTeam::modelClass()::query();
     }
 
     /**
@@ -23,7 +24,7 @@ final class TeamQuery
      */
     public function trashedBefore(Carbon $carbon): Builder
     {
-        return Team::onlyTrashed()->where('deleted_at', '<=', $carbon);
+        return ConfiguredTeam::modelClass()::onlyTrashed()->where('deleted_at', '<=', $carbon);
     }
 
     /**
@@ -31,7 +32,7 @@ final class TeamQuery
      */
     public function lockedById(int $teamId): Builder
     {
-        return Team::query()
+        return ConfiguredTeam::modelClass()::query()
             ->whereKey($teamId)
             ->lockForUpdate();
     }

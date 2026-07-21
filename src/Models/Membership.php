@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Carbon;
 use Labrodev\Team\Contracts\TeamMember;
 use Labrodev\Team\Enums\TeamRole;
+use Labrodev\Team\Support\ConfiguredTeam;
 
 /**
  * @property int $id
@@ -35,7 +36,9 @@ final class Membership extends Pivot
      */
     public function team(): BelongsTo
     {
-        return $this->belongsTo(Team::class);
+        $teamModel = ConfiguredTeam::modelClass();
+
+        return $this->belongsTo($teamModel);
     }
 
     /**

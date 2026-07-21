@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use Labrodev\Team\Models\Team;
 
 return [
 
@@ -15,6 +16,18 @@ return [
     */
 
     'user_model' => env('TEAM_USER_MODEL', 'App\\Models\\User'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Team model
+    |--------------------------------------------------------------------------
+    |
+    | The team model class. Defaults to the package model; substitute a subclass
+    | to attach provider traits (e.g. a Billable team from an adapter package).
+    |
+    */
+
+    'team_model' => Team::class,
 
     /*
     |--------------------------------------------------------------------------

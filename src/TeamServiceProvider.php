@@ -6,6 +6,7 @@ namespace Labrodev\Team;
 
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Labrodev\Team\Models\Team;
+use Labrodev\Team\Support\ConfiguredTeam;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -32,7 +33,7 @@ class TeamServiceProvider extends PackageServiceProvider
     public function packageBooted(): void
     {
         Relation::morphMap([
-            'team' => Team::class,
+            'team' => ConfiguredTeam::modelClass(),
         ]);
     }
 }

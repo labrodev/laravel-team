@@ -16,6 +16,7 @@ use Labrodev\Team\Models\Membership;
 use Labrodev\Team\Models\SubscriptionPlan;
 use Labrodev\Team\Models\Team;
 use Labrodev\Team\Support\ConfiguredPlan;
+use Labrodev\Team\Support\ConfiguredTeam;
 
 final readonly class TeamCreate
 {
@@ -24,7 +25,7 @@ final readonly class TeamCreate
         $team = DB::transaction(function () use ($user, $teamCreateData): Team {
             $freePlan = ConfiguredPlan::free();
 
-            $team = new Team;
+            $team = ConfiguredTeam::new();
             $team->uuid = (string) Str::uuid();
             $team->name = $teamCreateData->name;
             $team->plan = $freePlan;

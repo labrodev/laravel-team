@@ -29,9 +29,11 @@ use Labrodev\Team\Enums\TeamRole;
  * @property-read Collection<int, Membership> $memberships
  * @property-read Collection<int, TeamInvitation> $invitations
  */
+// Deliberately non-final: adapter packages substitute a subclass via config('team.team_model')
+// (e.g. a Billable team). All package internals resolve the class through ConfiguredTeam.
 #[Table('teams')]
 #[Guarded(['*'])]
-final class Team extends Model
+class Team extends Model
 {
     use SoftDeletes;
 
