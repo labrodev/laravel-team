@@ -8,7 +8,7 @@ use Illuminate\Validation\Rule;
 use Labrodev\Team\Enums\TeamRole;
 use Spatie\LaravelData\Data;
 
-final class MembershipRoleUpdateData extends Data
+final class TeamMemberRoleUpdateData extends Data
 {
     public function __construct(
         public TeamRole $role,

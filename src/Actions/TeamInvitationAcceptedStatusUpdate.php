@@ -10,17 +10,12 @@ use Labrodev\Team\Contracts\TeamMember;
 use Labrodev\Team\Exceptions\TeamInvitationAlreadyAcceptedException;
 use Labrodev\Team\Exceptions\TeamInvitationEmailMismatchException;
 use Labrodev\Team\Exceptions\TeamInvitationExpiredException;
-use Labrodev\Team\Models\Membership;
+use Labrodev\Team\Exceptions\UserAlreadyInTeamException;
 use Labrodev\Team\Models\TeamInvitation;
-use Labrodev\Team\Queries\MembershipQuery;
 use Labrodev\Team\Rules\TeamInvitationRule;
 
 final readonly class TeamInvitationAcceptedStatusUpdate
 {
-    public function __construct(
-        private MembershipQuery $membershipQuery,
-    ) {}
-
     public function __invoke(TeamInvitation $teamInvitation, Model&TeamMember $user): void
     {
         if (TeamInvitationRule::isAccepted($teamInvitation)) {
@@ -35,25 +30,17 @@ final readonly class TeamInvitationAcceptedStatusUpdate
             throw TeamInvitationEmailMismatchException::make(teamInvitation: $teamInvitation, user: $user);
         }
 
+        // One team per user: a user who already belongs to a team cannot accept
+        // an invitation into a second one.
+        if ($user->hasTeam()) {
+            throw UserAlreadyInTeamException::make($user);
+        }
+
         DB::transaction(function () use ($teamInvitation, $user): void {
-            $team = $teamInvitation->team;
-
-            $membershipExists = $this->membershipQuery
-                ->forTeamAndUser($team->id, (int) $user->getKey())
-                ->exists();
-
-            if (! $membershipExists) {
-                $membership = new Membership;
-                $membership->team_id = $team->id;
-                $membership->user_id = (int) $user->getKey();
-                $membership->role = $teamInvitation->role;
-                $membership->save();
-            }
+            $user->joinTeam($teamInvitation->team, $teamInvitation->role);
 
             $teamInvitation->accepted_at = now();
             $teamInvitation->save();
-
-            $user->switchTeam($team);
         });
     }
 }
