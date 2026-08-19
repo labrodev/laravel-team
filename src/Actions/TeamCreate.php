@@ -12,7 +12,7 @@ use Labrodev\Team\Contracts\TeamMember;
 use Labrodev\Team\Data\TeamCreateData;
 use Labrodev\Team\Enums\TeamRole;
 use Labrodev\Team\Events\TeamRegistered;
-use Labrodev\Team\Models\Membership;
+use Labrodev\Team\Exceptions\UserAlreadyInTeamException;
 use Labrodev\Team\Models\SubscriptionPlan;
 use Labrodev\Team\Models\Team;
 use Labrodev\Team\Support\ConfiguredPlan;
@@ -22,6 +22,10 @@ final readonly class TeamCreate
 {
     public function __invoke(Model&TeamMember $user, TeamCreateData $teamCreateData): Team
     {
+        if ($user->hasTeam()) {
+            throw UserAlreadyInTeamException::make($user);
+        }
+
         $team = DB::transaction(function () use ($user, $teamCreateData): Team {
             $freePlan = ConfiguredPlan::free();
 
@@ -39,13 +43,7 @@ final readonly class TeamCreate
             $subscriptionPlan->caps = $freePlan->caps();
             $subscriptionPlan->save();
 
-            $membership = new Membership;
-            $membership->team_id = $team->id;
-            $membership->user_id = (int) $user->getKey();
-            $membership->role = TeamRole::Owner;
-            $membership->save();
-
-            $user->switchTeam($team);
+            $user->joinTeam($team, TeamRole::Owner);
 
             return $team;
         });

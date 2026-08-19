@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Labrodev\Team\Exceptions;
 
+use Illuminate\Database\Eloquent\Model;
 use Labrodev\Team\Contracts\ProvidesFlashError;
-use Labrodev\Team\Models\Membership;
+use Labrodev\Team\Contracts\TeamMember;
 use RuntimeException;
 
 final class TeamOwnerCannotBeRemovedException extends RuntimeException implements ProvidesFlashError
@@ -15,9 +16,9 @@ final class TeamOwnerCannotBeRemovedException extends RuntimeException implement
         parent::__construct($message);
     }
 
-    public static function make(Membership $membership): self
+    public static function make(Model&TeamMember $user): self
     {
-        return new self(sprintf('Membership %d is the team owner and cannot be removed.', $membership->id));
+        return new self(sprintf('User %s is the team owner and cannot be removed.', (string) $user->getKey()));
     }
 
     public function userMessage(): string

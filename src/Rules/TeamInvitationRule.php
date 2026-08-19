@@ -14,7 +14,7 @@ final class TeamInvitationRule
 {
     public static function emailBelongsToMember(Team $team, string $email): bool
     {
-        return $team->members()
+        return $team->users()
             ->whereRaw('LOWER(email) = ?', [strtolower($email)])
             ->exists();
     }

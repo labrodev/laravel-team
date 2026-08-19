@@ -1,9 +1,10 @@
 # labrodev/laravel-team
 
-Teams, memberships, invitations, roles and plan/billing mechanics for Laravel SaaS
-applications — the Labrodev multi-tenancy core.
+Single-team accounts, member invitations, roles and plan/billing mechanics for Laravel
+SaaS applications — the Labrodev team core. Each user belongs to exactly one team.
 
-The package owns the **mechanism**: teams with owner/admin/member roles, invitation
+The package owns the **mechanism**: a team a user belongs to, with owner/admin/member
+roles, an invitation
 flow, a per-team subscription-plan **caps snapshot** (`-1` = unlimited), plan checkout /
 swap / cancel orchestration behind a gateway contract, and a `team` morph alias so
 polymorphic rows (e.g. a billing provider's `billable_type`) never depend on class FQCNs.
@@ -36,7 +37,8 @@ final class User extends Authenticatable implements TeamMember
 }
 ```
 
-The `users` table needs a nullable `current_team_id` column.
+The `users` table needs a nullable `team_id` foreign key (to `teams`) and a nullable
+`team_role` string column.
 
 ### 2. Plan enum
 

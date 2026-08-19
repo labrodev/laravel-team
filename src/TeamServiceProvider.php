@@ -24,7 +24,6 @@ class TeamServiceProvider extends PackageServiceProvider
             ->hasConfigFile()
             ->hasMigrations([
                 'create_teams_table',
-                'create_team_members_table',
                 'create_team_invitations_table',
                 'create_subscription_plans_table',
             ]);

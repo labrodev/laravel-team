@@ -8,11 +8,12 @@ use Labrodev\Team\Actions\TeamCreate;
 use Labrodev\Team\Data\TeamCreateData;
 use Labrodev\Team\Enums\TeamRole;
 use Labrodev\Team\Events\TeamRegistered;
+use Labrodev\Team\Exceptions\UserAlreadyInTeamException;
 use Labrodev\Team\Models\SubscriptionPlan;
 use Labrodev\Team\Models\Team;
 use Labrodev\Team\Tests\Fixtures\TestPlan;
 
-test('it creates a team with owner membership, plan snapshot and switches the user to it', function () {
+test('it creates a team with a plan snapshot and binds the user as owner', function () {
     $user = makeUser();
 
     $team = app(TeamCreate::class)(
@@ -26,8 +27,8 @@ test('it creates a team with owner membership, plan snapshot and switches the us
         ->and($team->name)->toBe('Acme Watchdogs')
         ->and($team->uuid)->toBeString()->not->toBe('')
         ->and($team->plan)->toBe(TestPlan::Free)
-        ->and($user->refresh()->current_team_id)->toBe($team->id)
-        ->and($user->teamRole($team))->toBe(TeamRole::Owner)
+        ->and($user->refresh()->team_id)->toBe($team->id)
+        ->and($user->teamRole())->toBe(TeamRole::Owner)
         ->and($subscriptionPlan)->not->toBeNull()
         ->and($subscriptionPlan?->plan)->toBe(TestPlan::Free)
         ->and($subscriptionPlan?->caps)->toBe(TestPlan::Free->caps());
@@ -49,22 +50,31 @@ test('it dispatches the TeamRegistered event', function () {
     );
 });
 
-test('equal team names are allowed (teams have no slug identity)', function () {
-    $user = makeUser();
+test('a user who already has a team cannot create another', function () {
+    $user = makeUserWithTeam();
 
-    $first = app(TeamCreate::class)(
+    expect(fn () => app(TeamCreate::class)(
         user: $user,
+        teamCreateData: new TeamCreateData(name: 'Second Team'),
+    ))->toThrow(UserAlreadyInTeamException::class);
+});
+
+test('equal team names are allowed across users (teams have no slug identity)', function () {
+    $first = makeUser(email: 'first@example.com');
+    $second = makeUser(email: 'second@example.com');
+
+    $firstTeam = app(TeamCreate::class)(
+        user: $first,
+        teamCreateData: new TeamCreateData(name: 'Duplicate Name'),
+    );
+    $secondTeam = app(TeamCreate::class)(
+        user: $second,
         teamCreateData: new TeamCreateData(name: 'Duplicate Name'),
     );
 
-    $second = app(TeamCreate::class)(
-        user: $user,
-        teamCreateData: new TeamCreateData(name: 'Duplicate Name'),
-    );
-
-    expect($first->name)->toBe('Duplicate Name')
-        ->and($second->name)->toBe('Duplicate Name')
-        ->and($first->uuid)->not->toBe($second->uuid);
+    expect($firstTeam->name)->toBe('Duplicate Name')
+        ->and($secondTeam->name)->toBe('Duplicate Name')
+        ->and($firstTeam->uuid)->not->toBe($secondTeam->uuid);
 });
 
 test('validation rejects a missing name', function () {

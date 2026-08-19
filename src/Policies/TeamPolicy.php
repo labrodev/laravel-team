@@ -79,9 +79,7 @@ final class TeamPolicy
 
     public function manageBilling(?TeamMember $user, Team $team): bool
     {
-        return $user !== null
-            && $user->isCurrentTeam($team)
-            && $user->ownsTeam($team);
+        return $user !== null && $user->ownsTeam($team);
     }
 
     public function delete(?TeamMember $user, Team $team): bool

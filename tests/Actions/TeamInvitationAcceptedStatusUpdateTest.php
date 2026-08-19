@@ -7,9 +7,9 @@ use Labrodev\Team\Enums\TeamRole;
 use Labrodev\Team\Exceptions\TeamInvitationAlreadyAcceptedException;
 use Labrodev\Team\Exceptions\TeamInvitationEmailMismatchException;
 use Labrodev\Team\Exceptions\TeamInvitationExpiredException;
-use Labrodev\Team\Queries\MembershipQuery;
+use Labrodev\Team\Exceptions\UserAlreadyInTeamException;
 
-test('it accepts a pending invitation, creates the membership and switches the user', function () {
+test('it accepts a pending invitation and binds the team-less user to the team', function () {
     $owner = makeUserWithTeam();
     $team = teamOf($owner);
     $invitee = makeUser(name: 'Invitee', email: 'invitee@example.com');
@@ -23,9 +23,9 @@ test('it accepts a pending invitation, creates the membership and switches the u
 
     app(TeamInvitationAcceptedStatusUpdate::class)(teamInvitation: $teamInvitation, user: $invitee);
 
-    expect($invitee->teamRole($team))->toBe(TeamRole::Admin)
-        ->and($teamInvitation->refresh()->accepted_at)->not->toBeNull()
-        ->and($invitee->refresh()->current_team_id)->toBe($team->id);
+    expect($invitee->refresh()->team_id)->toBe($team->id)
+        ->and($invitee->teamRole())->toBe(TeamRole::Admin)
+        ->and($teamInvitation->refresh()->accepted_at)->not->toBeNull();
 });
 
 test('it matches the invitation email case-insensitively', function () {
@@ -41,29 +41,30 @@ test('it matches the invitation email case-insensitively', function () {
 
     app(TeamInvitationAcceptedStatusUpdate::class)(teamInvitation: $teamInvitation, user: $invitee);
 
-    expect($invitee->teamRole($team))->toBe(TeamRole::Member)
+    expect($invitee->refresh()->team_id)->toBe($team->id)
+        ->and($invitee->teamRole())->toBe(TeamRole::Member)
         ->and($teamInvitation->refresh()->accepted_at)->not->toBeNull();
 });
 
-test('accepting is idempotent when the user is already a member', function () {
+test('a user who already belongs to a team cannot accept an invitation', function () {
     $owner = makeUserWithTeam();
     $team = teamOf($owner);
-    $invitee = makeUser(name: 'Invitee', email: 'already.member@example.com');
-    addTeamMember($team, $invitee, TeamRole::Member);
+    // The invitee already owns their own team.
+    $invitee = makeUserWithTeam('Invitee Home');
+    $invitee->email = 'already.teamed@example.com';
+    $invitee->save();
     $teamInvitation = makeTeamInvitation(
         team: $team,
         inviter: $owner,
-        email: 'already.member@example.com',
+        email: 'already.teamed@example.com',
         teamRole: TeamRole::Admin,
     );
 
-    app(TeamInvitationAcceptedStatusUpdate::class)(teamInvitation: $teamInvitation, user: $invitee);
+    expect(fn () => app(TeamInvitationAcceptedStatusUpdate::class)(teamInvitation: $teamInvitation, user: $invitee))
+        ->toThrow(UserAlreadyInTeamException::class);
 
-    expect(app(MembershipQuery::class)->forTeamAndUser($team->id, (int) $invitee->getKey())->count())->toBe(1)
-        ->and($invitee->teamRole($team))->toBe(TeamRole::Member)
-        ->and($teamInvitation->refresh()->accepted_at)->not->toBeNull()
-        ->and($invitee->refresh()->current_team_id)->toBe($team->id);
-})->note('The existing membership (and its role) is kept; only accepted_at and the current team change.');
+    expect($teamInvitation->refresh()->accepted_at)->toBeNull();
+});
 
 test('it rejects an invitation that was already accepted', function () {
     $owner = makeUserWithTeam();
@@ -81,7 +82,7 @@ test('it rejects an invitation that was already accepted', function () {
             expect($exception->userMessage())->toBe('This invitation has already been accepted.');
         });
 
-    expect(app(MembershipQuery::class)->forTeamAndUser($team->id, (int) $invitee->getKey())->exists())->toBeFalse();
+    expect($invitee->refresh()->team_id)->toBeNull();
 });
 
 test('it rejects an expired invitation', function () {
@@ -100,7 +101,7 @@ test('it rejects an expired invitation', function () {
             expect($exception->userMessage())->toBe('This invitation has expired.');
         });
 
-    expect(app(MembershipQuery::class)->forTeamAndUser($team->id, (int) $invitee->getKey())->exists())->toBeFalse()
+    expect($invitee->refresh()->team_id)->toBeNull()
         ->and($teamInvitation->refresh()->accepted_at)->toBeNull();
 });
 
@@ -119,6 +120,6 @@ test('it rejects an invitation that belongs to a different email address', funct
             expect($exception->userMessage())->toBe('This invitation was sent to a different email address.');
         });
 
-    expect(app(MembershipQuery::class)->forTeamAndUser($team->id, (int) $wrongUser->getKey())->exists())->toBeFalse()
+    expect($wrongUser->refresh()->team_id)->toBeNull()
         ->and($teamInvitation->refresh()->accepted_at)->toBeNull();
 });

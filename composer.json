@@ -1,7 +1,7 @@
 {
     "name": "labrodev/laravel-team",
-    "description": "Teams, memberships, invitations, roles and plan/billing mechanics for Laravel SaaS applications — the Labrodev multi-tenancy core.",
-    "keywords": ["labrodev", "laravel", "teams", "multi-tenancy", "plans", "billing", "saas"],
+    "description": "Single-team accounts, member invitations, roles and plan/billing mechanics for Laravel SaaS applications — the Labrodev team core.",
+    "keywords": ["labrodev", "laravel", "teams", "plans", "billing", "saas"],
     "type": "library",
     "homepage": "https://github.com/labrodev/laravel-team",
     "license": "MIT",

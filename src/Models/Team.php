@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -26,7 +25,7 @@ use Labrodev\Team\Enums\TeamRole;
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
  * @property-read SubscriptionPlan|null $subscriptionPlan
- * @property-read Collection<int, Membership> $memberships
+ * @property-read Collection<int, Model&TeamMember> $users
  * @property-read Collection<int, TeamInvitation> $invitations
  */
 // Deliberately non-final: adapter packages substitute a subclass via config('team.team_model')
@@ -71,40 +70,34 @@ class Team extends Model
     }
 
     /**
-     * The member holding the Owner role.
+     * Every user belonging to this team (owner plus any invited members).
+     *
+     * @return HasMany<Model&TeamMember, $this>
+     */
+    public function users(): HasMany
+    {
+        /** @var class-string<Model> $userModel */
+        $userModel = (string) config('team.user_model');
+
+        /** @var HasMany<Model&TeamMember, $this> $relation */
+        $relation = $this->hasMany($userModel, 'team_id');
+
+        return $relation;
+    }
+
+    /**
+     * The user holding the Owner role.
      *
      * @return (Model&TeamMember)|null
      */
     public function owner(): (Model&TeamMember)|null
     {
         /** @var (Model&TeamMember)|null $owner */
-        $owner = $this->members()
-            ->wherePivot('role', TeamRole::Owner->value)
+        $owner = $this->users()
+            ->where('team_role', TeamRole::Owner->value)
             ->first();
 
         return $owner;
-    }
-
-    /**
-     * @return BelongsToMany<Model, $this, Membership, 'pivot'>
-     */
-    public function members(): BelongsToMany
-    {
-        /** @var class-string<Model> $userModel */
-        $userModel = (string) config('team.user_model');
-
-        return $this->belongsToMany($userModel, 'team_members', 'team_id', 'user_id')
-            ->using(Membership::class)
-            ->withPivot(['role'])
-            ->withTimestamps();
-    }
-
-    /**
-     * @return HasMany<Membership, $this>
-     */
-    public function memberships(): HasMany
-    {
-        return $this->hasMany(Membership::class);
     }
 
     /**

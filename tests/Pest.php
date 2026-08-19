@@ -7,7 +7,6 @@ use Illuminate\Support\Str;
 use Labrodev\Team\Actions\TeamCreate;
 use Labrodev\Team\Data\TeamCreateData;
 use Labrodev\Team\Enums\TeamRole;
-use Labrodev\Team\Models\Membership;
 use Labrodev\Team\Models\Team;
 use Labrodev\Team\Models\TeamInvitation;
 use Labrodev\Team\Tests\Fixtures\User;
@@ -28,7 +27,7 @@ function makeUser(string $name = 'Owner', ?string $email = null): User
 
 /**
  * A user with a team created through the real TeamCreate action, so invariants
- * (owner membership, plan snapshot, current team) hold.
+ * (owner role, plan snapshot, team binding) hold.
  */
 function makeUserWithTeam(string $teamName = 'Acme'): User
 {
@@ -45,20 +44,20 @@ function makeUserWithTeam(string $teamName = 'Acme'): User
 function teamOf(User $user): Team
 {
     /** @var Team $team */
-    $team = $user->currentTeam;
+    $team = $user->team;
 
     return $team;
 }
 
-function addTeamMember(Team $team, User $user, TeamRole $teamRole = TeamRole::Member): Membership
+/**
+ * A fresh (team-less) user bound into an existing team as a member.
+ */
+function addTeamMember(Team $team, ?User $user = null, TeamRole $teamRole = TeamRole::Member): User
 {
-    $membership = new Membership;
-    $membership->team_id = $team->id;
-    $membership->user_id = (int) $user->getKey();
-    $membership->role = $teamRole;
-    $membership->save();
+    $user ??= makeUser();
+    $user->joinTeam($team, $teamRole);
 
-    return $membership;
+    return $user->refresh();
 }
 
 /**
