@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Labrodev\Team\Contracts\BillingClient;
 use Labrodev\Team\Contracts\PlanContract;
 use Labrodev\Team\Data\PlanCheckoutOutcome;
+use Labrodev\Team\Data\TeamSubscriptionState;
+use Labrodev\Team\Enums\PendingBillingChange;
 use Labrodev\Team\Exceptions\PlanChangeNotAllowedException;
 use Labrodev\Team\Models\Team;
 use Labrodev\Team\Services\StartPlanCheckout;
@@ -14,14 +17,23 @@ use Labrodev\Team\Tests\Fixtures\TestPlan;
  * Records calls instead of contacting a payment provider; a contract fake for
  * the Labrodev\Team\Contracts\BillingClient seam.
  */
-function fakeBillingClient(bool $hasActiveSubscription = false): BillingClient
-{
-    return new class($hasActiveSubscription) implements BillingClient
+function fakeBillingClient(
+    bool $hasActiveSubscription = false,
+    bool $cancellationScheduled = false,
+): BillingClient {
+    $subscriptionState = new TeamSubscriptionState(
+        active: $hasActiveSubscription,
+        cancellationScheduled: $cancellationScheduled,
+        endsAt: $cancellationScheduled ? CarbonImmutable::now()->addDays(10) : null,
+        status: $hasActiveSubscription ? 'active' : null,
+    );
+
+    return new class($subscriptionState) implements BillingClient
     {
         /** @var list<array<int, string>> */
         public array $calls = [];
 
-        public function __construct(private readonly bool $hasActiveSubscription) {}
+        public function __construct(private readonly TeamSubscriptionState $subscriptionState) {}
 
         public function createSubscriptionCheckout(
             Team $team,
@@ -49,9 +61,19 @@ function fakeBillingClient(bool $hasActiveSubscription = false): BillingClient
             $this->calls[] = ['cancelSubscription'];
         }
 
+        public function resumeSubscription(Team $team): void
+        {
+            $this->calls[] = ['resumeSubscription'];
+        }
+
         public function hasActiveSubscription(Team $team): bool
         {
-            return $this->hasActiveSubscription;
+            return $this->subscriptionState->active;
+        }
+
+        public function subscriptionState(Team $team): TeamSubscriptionState
+        {
+            return $this->subscriptionState;
         }
     };
 }
@@ -130,7 +152,7 @@ test('a new subscription returns provider checkout options and leaves the plan u
         ->and($team->refresh()->plan)->toBe(TestPlan::Free);
 });
 
-test('a team with an active subscription is swapped and the plan applied immediately', function () {
+test('a team with an active subscription gets a pending swap and keeps its plan until the webhook', function () {
     config()->set('team.sandbox', false);
 
     $billingClient = fakeBillingClient(hasActiveSubscription: true);
@@ -147,13 +169,14 @@ test('a team with an active subscription is swapped and the plan applied immedia
         returnUrl: 'https://example.test/return',
     );
 
-    expect($outcome->toastType)->toBe('success')
-        ->and($outcome->routeName)->toBe('account.plan')
+    expect($outcome->toastMessage)->toBeNull()
+        ->and($outcome->pendingChange)->toBe(PendingBillingChange::PlanChange)
+        ->and($outcome->targetPlanValue)->toBe('pro')
         ->and($billingClient->calls)->toBe([['swapPlan', 'Pro']])
-        ->and($team->refresh()->plan)->toBe(TestPlan::Pro);
+        ->and($team->refresh()->plan)->toBe(TestPlan::Free);
 });
 
-test('downgrading to free cancels an active subscription and applies the free plan', function () {
+test('downgrading to free cancels the subscription but keeps the paid plan until the webhook', function () {
     config()->set('team.sandbox', false);
 
     $billingClient = fakeBillingClient(hasActiveSubscription: true);
@@ -172,8 +195,81 @@ test('downgrading to free cancels an active subscription and applies the free pl
         returnUrl: 'https://example.test/return',
     );
 
-    expect($outcome->toastMessage)->toBe('Your subscription has been cancelled.')
+    expect($outcome->toastMessage)->toBeNull()
+        ->and($outcome->pendingChange)->toBe(PendingBillingChange::Cancellation)
         ->and($billingClient->calls)->toBe([['cancelSubscription']])
+        ->and($team->refresh()->plan)->toBe(TestPlan::Pro);
+});
+
+test('downgrading to free while a cancellation is already scheduled is an idempotent no-op', function () {
+    config()->set('team.sandbox', false);
+
+    $billingClient = fakeBillingClient(hasActiveSubscription: true, cancellationScheduled: true);
+    $this->instance(BillingClient::class, $billingClient);
+
+    $user = makeUserWithTeam();
+    $team = teamOf($user);
+    $team->plan = TestPlan::Pro;
+    $team->save();
+
+    $outcome = app(StartPlanCheckout::class)(
+        team: $team,
+        plan: TestPlan::Free,
+        customerName: $user->name,
+        customerEmail: $user->email,
+        returnUrl: 'https://example.test/return',
+    );
+
+    expect($outcome->toastType)->toBe('info')
+        ->and($outcome->pendingChange)->toBeNull()
+        ->and($billingClient->calls)->toBe([])
+        ->and($team->refresh()->plan)->toBe(TestPlan::Pro);
+});
+
+test('re-selecting the current paid plan during a scheduled cancellation resumes the subscription', function () {
+    config()->set('team.sandbox', false);
+
+    $billingClient = fakeBillingClient(hasActiveSubscription: true, cancellationScheduled: true);
+    $this->instance(BillingClient::class, $billingClient);
+
+    $user = makeUserWithTeam();
+    $team = teamOf($user);
+    $team->plan = TestPlan::Pro;
+    $team->save();
+
+    $outcome = app(StartPlanCheckout::class)(
+        team: $team,
+        plan: TestPlan::Pro,
+        customerName: $user->name,
+        customerEmail: $user->email,
+        returnUrl: 'https://example.test/return',
+    );
+
+    expect($outcome->pendingChange)->toBe(PendingBillingChange::Resumption)
+        ->and($billingClient->calls)->toBe([['resumeSubscription']])
+        ->and($team->refresh()->plan)->toBe(TestPlan::Pro);
+});
+
+test('choosing another paid plan during a scheduled cancellation resumes and then swaps', function () {
+    config()->set('team.sandbox', false);
+
+    $billingClient = fakeBillingClient(hasActiveSubscription: true, cancellationScheduled: true);
+    $this->instance(BillingClient::class, $billingClient);
+
+    $user = makeUserWithTeam();
+    $team = teamOf($user);
+
+    $outcome = app(StartPlanCheckout::class)(
+        team: $team,
+        plan: TestPlan::Pro,
+        customerName: $user->name,
+        customerEmail: $user->email,
+        returnUrl: 'https://example.test/return',
+    );
+
+    expect($outcome->pendingChange)->toBe(PendingBillingChange::PlanChange)
+        ->and($outcome->targetPlanValue)->toBe('pro')
+        ->and($billingClient->calls)->toBe([['resumeSubscription'], ['swapPlan', 'Pro']])
         ->and($team->refresh()->plan)->toBe(TestPlan::Free);
 });
 

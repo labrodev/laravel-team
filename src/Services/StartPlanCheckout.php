@@ -10,11 +10,19 @@ use Labrodev\Team\Actions\TeamPlanUpdate;
 use Labrodev\Team\Contracts\BillingClient;
 use Labrodev\Team\Contracts\PlanContract;
 use Labrodev\Team\Data\PlanCheckoutOutcome;
+use Labrodev\Team\Data\TeamSubscriptionState;
+use Labrodev\Team\Enums\PendingBillingChange;
 use Labrodev\Team\Exceptions\PlanChangeNotAllowedException;
 use Labrodev\Team\Models\Team;
 use Labrodev\Team\Rules\BillingRule;
 use Labrodev\Team\Support\ConfiguredPlan;
 
+/**
+ * The provider webhook is the single writer of the team's plan: swap and
+ * cancel branches only instruct the provider and report a PendingBillingChange
+ * for the frontend to poll on. TeamPlanUpdate runs directly only where no
+ * webhook will ever arrive (sandbox, no provider subscription).
+ */
 final readonly class StartPlanCheckout
 {
     public function __construct(
@@ -29,7 +37,13 @@ final readonly class StartPlanCheckout
         string $customerEmail,
         string $returnUrl,
     ): PlanCheckoutOutcome {
-        if (! BillingRule::canCheckoutPlan(team: $team, plan: $plan)) {
+        $subscriptionState = $this->billingClient->subscriptionState($team);
+
+        if (! BillingRule::canCheckoutPlan(
+            team: $team,
+            plan: $plan,
+            cancellationScheduled: $subscriptionState->cancellationScheduled,
+        )) {
             throw PlanChangeNotAllowedException::make();
         }
 
@@ -38,10 +52,14 @@ final readonly class StartPlanCheckout
         }
 
         if ($plan === ConfiguredPlan::free()) {
-            return $this->cancelToFree($team);
+            return $this->cancelToFree(team: $team, subscriptionState: $subscriptionState);
         }
 
-        if ($this->billingClient->hasActiveSubscription($team)) {
+        if ($subscriptionState->cancellationScheduled) {
+            return $this->resumeAndMaybeSwap(team: $team, plan: $plan);
+        }
+
+        if ($subscriptionState->active) {
             return $this->swapPlan(team: $team, plan: $plan);
         }
 
@@ -71,24 +89,70 @@ final readonly class StartPlanCheckout
         return $this->success('Your plan has been updated (sandbox mode — no payment was taken).');
     }
 
-    private function cancelToFree(Team $team): PlanCheckoutOutcome
+    private function cancelToFree(Team $team, TeamSubscriptionState $subscriptionState): PlanCheckoutOutcome
     {
-        if ($this->billingClient->hasActiveSubscription($team)) {
-            $this->billingClient->cancelSubscription($team);
+        if ($subscriptionState->cancellationScheduled) {
+            // Idempotent: a second cancel while one is already scheduled would
+            // be rejected by the provider anyway.
+            return new PlanCheckoutOutcome(
+                redirectsExternally: false,
+                toastType: 'info',
+                toastMessage: 'Your subscription is already scheduled to cancel.',
+            );
         }
 
-        ($this->teamPlanUpdate)(team: $team, plan: ConfiguredPlan::free());
+        if (! $subscriptionState->active) {
+            // No provider subscription exists (drift, sandbox history) — no
+            // webhook will ever arrive, so this is the one non-sandbox path
+            // that applies the plan directly.
+            ($this->teamPlanUpdate)(team: $team, plan: ConfiguredPlan::free());
 
-        return $this->success('Your subscription has been cancelled.');
+            return $this->success('Your subscription has been cancelled.');
+        }
+
+        $this->billingClient->cancelSubscription($team);
+
+        return new PlanCheckoutOutcome(
+            redirectsExternally: false,
+            pendingChange: PendingBillingChange::Cancellation,
+        );
+    }
+
+    /**
+     * A paid plan chosen while a cancellation is scheduled: clear the scheduled
+     * cancellation, then swap when the target differs from the current plan.
+     */
+    private function resumeAndMaybeSwap(Team $team, PlanContract $plan): PlanCheckoutOutcome
+    {
+        $this->billingClient->resumeSubscription($team);
+
+        $currentPlan = $team->plan ?? ConfiguredPlan::free();
+
+        if ($plan === $currentPlan) {
+            return new PlanCheckoutOutcome(
+                redirectsExternally: false,
+                pendingChange: PendingBillingChange::Resumption,
+            );
+        }
+
+        $this->billingClient->swapPlan(team: $team, plan: $plan);
+
+        return new PlanCheckoutOutcome(
+            redirectsExternally: false,
+            pendingChange: PendingBillingChange::PlanChange,
+            targetPlanValue: ConfiguredPlan::valueOf($plan),
+        );
     }
 
     private function swapPlan(Team $team, PlanContract $plan): PlanCheckoutOutcome
     {
         $this->billingClient->swapPlan(team: $team, plan: $plan);
 
-        ($this->teamPlanUpdate)(team: $team, plan: $plan);
-
-        return $this->success('Your plan has been updated.');
+        return new PlanCheckoutOutcome(
+            redirectsExternally: false,
+            pendingChange: PendingBillingChange::PlanChange,
+            targetPlanValue: ConfiguredPlan::valueOf($plan),
+        );
     }
 
     private function startNewSubscription(

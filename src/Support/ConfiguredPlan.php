@@ -36,4 +36,17 @@ final readonly class ConfiguredPlan
 
         return $planEnum::from($value);
     }
+
+    /**
+     * The enum backing value of a plan. Plans are string-backed enums by
+     * package convention (see enumClass()).
+     */
+    public static function valueOf(PlanContract $plan): string
+    {
+        if (! $plan instanceof BackedEnum) {
+            return '';
+        }
+
+        return (string) $plan->value;
+    }
 }

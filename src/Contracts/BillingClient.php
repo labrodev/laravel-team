@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Labrodev\Team\Contracts;
 
+use Labrodev\Team\Data\TeamSubscriptionState;
 use Labrodev\Team\Models\Team;
 
 /**
@@ -27,5 +28,12 @@ interface BillingClient
 
     public function cancelSubscription(Team $team): void;
 
+    /**
+     * Clear a scheduled cancellation so the subscription keeps renewing.
+     */
+    public function resumeSubscription(Team $team): void;
+
     public function hasActiveSubscription(Team $team): bool;
+
+    public function subscriptionState(Team $team): TeamSubscriptionState;
 }

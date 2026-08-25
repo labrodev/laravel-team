@@ -30,6 +30,7 @@ final class User extends Authenticatable implements TeamMember
     /**
      * @return array<string, string>
      */
+    #[\Override]
     protected function casts(): array
     {
         return [
