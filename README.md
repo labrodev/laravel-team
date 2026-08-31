@@ -121,6 +121,25 @@ app(StartPlanCheckout::class)(team: $team, plan: Plan::Pro, customerName: ..., c
 Authorization: `TeamPolicy` ships with view/update/delete/member-management/`manageBilling`
 abilities driven by `TeamRole`/`TeamPermission`.
 
+### Roles and permissions
+
+| Permission | Owner | Admin | Member |
+| --- | :-: | :-: | :-: |
+| `team:update` | Y | Y | |
+| `team:delete` | Y | | |
+| `member:add` | Y | | |
+| `member:update` (change a role) | Y | | |
+| `member:remove` | Y | Y | |
+| `invitation:create` | Y | Y | |
+| `invitation:cancel` | Y | Y | |
+
+A team has exactly one owner, so admins carry the routine upkeep: they invite,
+cancel invitations and remove members. Deleting the team, changing someone's
+role and anything billing-adjacent stay with the owner. `TeamPermission` covers
+team administration only — it has no vocabulary for whatever domain objects the
+consuming application owns, and consumers gate those in their own policies via
+`TeamRole::isAtLeast()`.
+
 ## Testing
 
 ```bash
